@@ -1,0 +1,40 @@
+name: Release mini program
+
+# 打 tag（如 v2.0.1）自动：安装依赖 → 构建 npm → 上传体验版/开发版
+# 需要在仓库 Settings → Secrets 添加 MP_PRIVATE_KEY（小程序代码上传密钥，整段内容）
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（留空用 tag 名）'
+        required: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install
+        run: |
+          npm install --no-audit --no-fund
+          (cd miniprogram && npm install --production --no-audit --no-fund)
+
+      - name: Build npm
+        run: npm run build:npm
+
+      - name: Upload
+        env:
+          MP_PRIVATE_KEY: ${{ secrets.MP_PRIVATE_KEY }}
+          MP_ROBOT: ${{ vars.MP_ROBOT || '1' }}
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          if [ -z "$VERSION" ]; then VERSION="${GITHUB_REF_NAME#v}"; fi
+          node deploy/upload.mjs --v "$VERSION" --desc "${{ github.event.head_commit.message }}"
